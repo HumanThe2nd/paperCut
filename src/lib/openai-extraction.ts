@@ -18,10 +18,13 @@ Rules:
 4. Extract medications, allergies, and conditions into their typed arrays.
 5. Put every other labeled value into additional_fields, including its source section and language. Never silently omit a labeled field.
 6. Give every value a confidence from 0 to 1. Dates should use YYYY-MM-DD only when the source supports an unambiguous date.
-7. Return only data matching the provided schema.`;
+7. For every non-null value, include one or more source_anchors. Page numbers must use the actual page labels supplied with the images. Bounding boxes use normalized 0-to-1 x, y, width, and height coordinates and must tightly surround the source handwriting or text.
+8. Handwriting that cannot be read confidently must remain literal or null; do not infer a clinically plausible replacement.
+9. Return only data matching the provided schema.`;
 
 export async function extractHealthcareDocument(
   pagePaths: string[],
+  pageNumbers = pagePaths.map((_, index) => index + 1),
 ): Promise<{ data: ReviewedExtraction; model: string }> {
   if (!process.env.OPENAI_API_KEY) {
     throw new ApiError(
@@ -52,7 +55,10 @@ export async function extractHealthcareDocument(
         {
           role: "user",
           content: [
-            { type: "input_text", text: "Extract every page of this healthcare document as one record." },
+            {
+              type: "input_text",
+              text: `Extract these healthcare-document pages as one partial record. The images correspond, in order, to actual document pages: ${pageNumbers.join(", ")}. Stop after faithfully extracting visible content from only these pages.`,
+            },
             ...imageContent,
           ],
         },
@@ -70,4 +76,55 @@ export async function extractHealthcareDocument(
     const message = error instanceof Error ? error.message : "OpenAI extraction failed.";
     throw new ApiError(502, message, "OPENAI_EXTRACTION_FAILED");
   }
+}
+
+function bestField(fields: ReviewedExtraction["patient"]["given_name"][]) {
+  return fields.reduce((best, field) => {
+    if (!best.value && field.value) return field;
+    if (field.value && field.confidence > best.confidence) return field;
+    return best;
+  });
+}
+
+function mergeRecord<T extends Record<string, ReviewedExtraction["patient"]["given_name"]>>(records: T[]): T {
+  return Object.fromEntries(
+    Object.keys(records[0]).map((key) => [key, bestField(records.map((record) => record[key]))]),
+  ) as T;
+}
+
+function dedupe<T>(items: T[], key: (item: T) => string) {
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    const value = key(item).trim().toLowerCase();
+    if (!value || !seen.has(value)) {
+      if (value) seen.add(value);
+      return true;
+    }
+    return false;
+  });
+}
+
+export function mergeExtractions(parts: ReviewedExtraction[]): ReviewedExtraction {
+  if (!parts.length) throw new ApiError(422, "No extraction batches were produced.", "NO_BATCH_RESULTS");
+  const languages = [...new Set(parts.flatMap((part) => part.detected_languages))];
+  const documentType = parts.find((part) => part.document_type !== "other")?.document_type ?? "other";
+  const medications = dedupe(parts.flatMap((part) => part.medications), (item) => item.name.value ?? "");
+  const allergies = dedupe(parts.flatMap((part) => part.allergies), (item) => item.substance.value ?? "");
+  const conditions = dedupe(parts.flatMap((part) => part.conditions), (item) => item.name.value ?? "");
+  const additional = dedupe(
+    parts.flatMap((part) => part.additional_fields),
+    (item) => `${item.section}|${item.label}|${item.value ?? ""}`,
+  );
+  return {
+    detected_languages: languages,
+    document_type: documentType,
+    raw_transcription: parts.map((part) => part.raw_transcription.trim()).filter(Boolean).join("\n\n"),
+    patient: mergeRecord(parts.map((part) => part.patient)),
+    transfer: mergeRecord(parts.map((part) => part.transfer)),
+    medications,
+    allergies,
+    conditions,
+    additional_fields: additional,
+    overall_confidence: parts.reduce((sum, part) => sum + part.overall_confidence, 0) / parts.length,
+  };
 }

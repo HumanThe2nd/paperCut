@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
 import { db } from "@/db";
-import { documents } from "@/db/schema";
+import { documents, extractionRevisions } from "@/db/schema";
 import { apiError, assertUuid } from "@/lib/api";
 import { latestExtraction, requireDocument, upsertFhir } from "@/lib/documents";
 import { buildFhirBundle } from "@/lib/fhir";
@@ -18,6 +19,10 @@ export async function POST(
     const bundle = buildFhirBundle(id, document.filename, extraction.data, "approved");
     await upsertFhir(id, bundle);
     const approvedAt = new Date();
+    await db.insert(extractionRevisions).values({
+      id: randomUUID(), extractionId: extraction.row.id, documentId: id,
+      reason: "approval", data: extraction.data,
+    });
     await db
       .update(documents)
       .set({ status: "approved", approvedAt, errorMessage: null, updatedAt: approvedAt })

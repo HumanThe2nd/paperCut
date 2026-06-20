@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { documents, exportsTable, extractions } from "@/db/schema";
+import { randomUUID } from "node:crypto";
+import { documents, exportsTable, extractionRevisions, extractions } from "@/db/schema";
 import { apiError, assertUuid } from "@/lib/api";
 import { latestExtraction, requireDocument, upsertFhir } from "@/lib/documents";
 import { prepareReviewedExtraction, reviewedExtractionSchema } from "@/lib/extraction-schema";
@@ -16,7 +17,7 @@ export async function PUT(
   try {
     const id = assertUuid((await params).id);
     const document = await requireDocument(id);
-    const payload = (await request.json()) as { data?: unknown };
+    const payload = (await request.json()) as { data?: unknown; reason?: string };
     const data = prepareReviewedExtraction(reviewedExtractionSchema.parse(payload.data));
     const current = await latestExtraction(id);
     const bundle = buildFhirBundle(id, document.filename, data, "awaiting-review");
@@ -31,6 +32,10 @@ export async function PUT(
           updatedAt: new Date(),
         })
         .where(eq(extractions.id, current.row.id));
+      await tx.insert(extractionRevisions).values({
+        id: randomUUID(), extractionId: current.row.id, documentId: id,
+        reason: payload.reason === "manual" ? "manual" : "autosave", data,
+      });
       await tx.delete(exportsTable).where(eq(exportsTable.documentId, id));
       await tx
         .update(documents)

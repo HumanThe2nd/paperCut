@@ -47,3 +47,6 @@ button:disabled { cursor: not-allowed; }
 }
 .field-input:disabled { background: #f3f6f7; color: #52616b; }
 .field-input.low-confidence { border-color: #f0b55d; background: #fffbeb; }
+.field-input.confidence-high { border-color: #86d7b0; background: #f0fdf4; }
+.field-input.confidence-medium { border-color: #f0b55d; background: #fffbeb; }
+.field-input.confidence-low { border-color: #f2a1a1; background: #fff1f2; }

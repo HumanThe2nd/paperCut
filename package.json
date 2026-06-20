@@ -6,6 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "worker": "node --conditions=react-server --import tsx scripts/worker.ts",
+    "worker:once": "node --conditions=react-server --import tsx scripts/worker-once.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

@@ -4,7 +4,23 @@ export const documentTypeSchema = z.enum(["registration", "transfer", "referral"
 export type DocumentType = z.infer<typeof documentTypeSchema>;
 
 const confidence = z.number().min(0).max(1);
-const modelStringField = z.object({ value: z.string().nullable(), confidence });
+export const sourceAnchorSchema = z.object({
+  page: z.number().int().min(1).max(50),
+  bbox: z.object({
+    x: z.number().min(0).max(1),
+    y: z.number().min(0).max(1),
+    width: z.number().min(0).max(1),
+    height: z.number().min(0).max(1),
+  }),
+  text: z.string(),
+});
+export type SourceAnchor = z.infer<typeof sourceAnchorSchema>;
+
+const modelStringField = z.object({
+  value: z.string().nullable(),
+  confidence,
+  source_anchors: z.array(sourceAnchorSchema).default([]),
+});
 
 const patientModelSchema = z.object({
   given_name: modelStringField,
@@ -65,6 +81,7 @@ export const modelExtractionSchema = z.object({
       value: z.string().nullable(),
       language: z.string(),
       confidence,
+      source_anchors: z.array(sourceAnchorSchema).default([]),
     }),
   ),
   overall_confidence: confidence,
@@ -73,13 +90,17 @@ export const modelExtractionSchema = z.object({
 export type ModelExtraction = z.infer<typeof modelExtractionSchema>;
 
 export const reviewedFieldSchema = z.object({
+  id: z.string().default(""),
   value: z.string().nullable(),
   originalValue: z.string().nullable(),
   confidence,
   verified: z.boolean(),
+  sourceAnchors: z.array(sourceAnchorSchema).default([]),
+  modifiedBy: z.enum(["model", "user", "import"]).default("model"),
 });
 
 const reviewedAdditionalFieldSchema = z.object({
+  id: z.string().default(""),
   section: z.string(),
   label: z.string(),
   value: z.string().nullable(),
@@ -87,6 +108,8 @@ const reviewedAdditionalFieldSchema = z.object({
   language: z.string(),
   confidence,
   verified: z.boolean(),
+  sourceAnchors: z.array(sourceAnchorSchema).default([]),
+  modifiedBy: z.enum(["model", "user", "import"]).default("model"),
 });
 
 export const reviewedExtractionSchema = z.object({
@@ -144,16 +167,23 @@ export const reviewedExtractionSchema = z.object({
 export type ReviewedField = z.infer<typeof reviewedFieldSchema>;
 export type ReviewedExtraction = z.infer<typeof reviewedExtractionSchema>;
 
-function reviewedField(field: { value: string | null; confidence: number }): ReviewedField {
+function fieldId() {
+  return globalThis.crypto?.randomUUID?.() ?? `field-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+function reviewedField(field: { value: string | null; confidence: number; source_anchors?: SourceAnchor[] }): ReviewedField {
   return {
+    id: fieldId(),
     value: field.value,
     originalValue: field.value,
     confidence: field.confidence,
     verified: false,
+    sourceAnchors: field.source_anchors ?? [],
+    modifiedBy: "model",
   };
 }
 
-function mapRecord<T extends Record<string, { value: string | null; confidence: number }>>(
+function mapRecord<T extends Record<string, { value: string | null; confidence: number; source_anchors?: SourceAnchor[] }>>(
   record: T,
 ): { [K in keyof T]: ReviewedField } {
   return Object.fromEntries(
@@ -161,7 +191,8 @@ function mapRecord<T extends Record<string, { value: string | null; confidence: 
   ) as { [K in keyof T]: ReviewedField };
 }
 
-export function normalizeModelExtraction(input: ModelExtraction): ReviewedExtraction {
+export function normalizeModelExtraction(raw: z.input<typeof modelExtractionSchema>): ReviewedExtraction {
+  const input = modelExtractionSchema.parse(raw);
   return reviewedExtractionSchema.parse({
     ...input,
     patient: mapRecord(input.patient),
@@ -170,9 +201,16 @@ export function normalizeModelExtraction(input: ModelExtraction): ReviewedExtrac
     allergies: input.allergies.map(mapRecord),
     conditions: input.conditions.map(mapRecord),
     additional_fields: input.additional_fields.map((field) => ({
-      ...field,
+      id: fieldId(),
+      section: field.section,
+      label: field.label,
+      value: field.value,
+      language: field.language,
+      confidence: field.confidence,
       originalValue: field.value,
       verified: false,
+      sourceAnchors: field.source_anchors ?? [],
+      modifiedBy: "model" as const,
     })),
   });
 }
@@ -183,7 +221,11 @@ export function prepareReviewedExtraction(input: ReviewedExtraction): ReviewedEx
     if (!value || typeof value !== "object") return;
     if ("originalValue" in value && "verified" in value && "value" in value) {
       const field = value as ReviewedField;
-      if (field.value !== field.originalValue) field.verified = true;
+      if (!field.id) field.id = fieldId();
+      if (field.value !== field.originalValue) {
+        field.verified = true;
+        field.modifiedBy = "user";
+      }
       return;
     }
     Object.values(value).forEach(visit);
@@ -193,5 +235,19 @@ export function prepareReviewedExtraction(input: ReviewedExtraction): ReviewedEx
 }
 
 export function emptyReviewedField(value: string | null = null): ReviewedField {
-  return { value, originalValue: null, confidence: 1, verified: true };
+  return {
+    id: fieldId(),
+    value,
+    originalValue: null,
+    confidence: 1,
+    verified: true,
+    sourceAnchors: [],
+    modifiedBy: "user",
+  };
+}
+
+export function confidenceBand(value: number) {
+  if (value >= 0.9) return "high" as const;
+  if (value >= 0.75) return "medium" as const;
+  return "low" as const;
 }
