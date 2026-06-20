@@ -3,7 +3,7 @@ import postgres from "postgres";
 import * as schema from "./schema";
 
 const connectionString =
-  process.env.DATABASE_URL ?? "postgres://papercut:papercut@localhost:5433/papercut";
+  process.env.DATABASE_URL ?? "postgres://postgres:postgres@localhost:5432/papercut";
 
 const globalForDb = globalThis as unknown as {
   papercutSql?: ReturnType<typeof postgres>;

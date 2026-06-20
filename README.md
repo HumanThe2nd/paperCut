@@ -7,7 +7,7 @@ PaperCut is a local-only Next.js demo that converts scanned or handwritten healt
 ## Prerequisites
 
 - Node.js 22 or newer
-- Docker Desktop with Docker Compose
+- PostgreSQL 17 locally, or Docker Desktop with Docker Compose
 - Poppler (`pdftoppm`) for PDF page rendering
 - An OpenAI API key with access to the configured vision-capable model
 
@@ -16,9 +16,8 @@ On macOS, Poppler is available with `brew install poppler`.
 ## Setup
 
 ```bash
-cp .env.example .env.local
-# Add OPENAI_API_KEY to .env.local
-docker compose up -d
+cp .env.example .env
+# Add OPENAI_API_KEY and your local PostgreSQL DATABASE_URL to .env
 npm install
 npm run db:migrate
 npm run fixtures:generate
@@ -27,7 +26,7 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
-The default `OPENAI_VISION_MODEL` is `gpt-5.5`; override it in `.env.local` when account availability or model policy requires another vision-capable structured-output model.
+The default `OPENAI_VISION_MODEL` is `gpt-5.5`; override it in `.env` when account availability or model policy requires another vision-capable structured-output model.
 
 ## Workflow
 
@@ -42,8 +41,8 @@ Editing approved data returns the document to review and invalidates prior expor
 
 ## Data and storage
 
-- PostgreSQL runs locally through `docker-compose.yml`.
-- The Compose database is exposed on host port `5433` to avoid common conflicts with system PostgreSQL installations.
+- The default setup uses PostgreSQL on `localhost:5432` with database `papercut`.
+- `docker-compose.yml` remains available as an alternative and exposes its database on host port `5433` to avoid conflicts with a system PostgreSQL installation.
 - Raw files and rendered pages live under `storage/uploads`.
 - Generated files live under `storage/exports`.
 - Both storage directories are ignored by Git apart from `.gitkeep` placeholders.

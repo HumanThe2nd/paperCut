@@ -5,7 +5,7 @@ export default defineConfig({
   out: "./drizzle",
   dialect: "postgresql",
   dbCredentials: {
-    url: process.env.DATABASE_URL ?? "postgres://papercut:papercut@localhost:5433/papercut",
+    url: process.env.DATABASE_URL ?? "postgres://postgres:postgres@localhost:5432/papercut",
   },
   strict: true,
   verbose: true,
