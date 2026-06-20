@@ -1,0 +1,12 @@
+node_modules/
+.next/
+coverage/
+.env
+.env.local
+*.log
+*.tsbuildinfo
+storage/uploads/**
+storage/exports/**
+!storage/uploads/.gitkeep
+!storage/exports/.gitkeep
+.DS_Store

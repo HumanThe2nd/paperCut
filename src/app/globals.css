@@ -1,0 +1,49 @@
+@import "tailwindcss";
+
+:root {
+  --ink: #13202a;
+  --muted: #60707d;
+  --line: #dce5ea;
+  --surface: #f4f7f8;
+  --brand: #075985;
+  --brand-dark: #0c3e5d;
+  --teal: #0f766e;
+  --amber: #b45309;
+}
+
+* { box-sizing: border-box; }
+html { background: var(--surface); }
+body {
+  margin: 0;
+  color: var(--ink);
+  background: var(--surface);
+  font-family: Arial, Helvetica, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+button, input, textarea, select { font: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+::selection { background: #bae6fd; }
+
+.focus-ring:focus-visible {
+  outline: 3px solid rgba(14, 116, 144, 0.25);
+  outline-offset: 2px;
+}
+
+.field-input {
+  width: 100%;
+  min-height: 42px;
+  border: 1px solid #cbd8df;
+  border-radius: 8px;
+  background: white;
+  padding: 9px 11px;
+  color: #14232d;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+.field-input:focus {
+  outline: none;
+  border-color: #0e7490;
+  box-shadow: 0 0 0 3px rgba(14, 116, 144, 0.12);
+}
+.field-input:disabled { background: #f3f6f7; color: #52616b; }
+.field-input.low-confidence { border-color: #f0b55d; background: #fffbeb; }
